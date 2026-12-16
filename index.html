@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101115">
+<title>BLOCK DROP · 블록 퍼즐</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #101115;
+    --panel: #181a21;
+    --border: #2a2d38;
+    --text: #f6f4ff;
+    --muted: #aaaebf;
+    --accent: #c8fc74;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100svh;
+    color: var(--text);
+    background: radial-gradient(ellipse at 50% 0%, #25223a 0, transparent 47rem), var(--bg);
+  }
+  button { font: inherit; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  button:disabled { opacity: .45; cursor: default; }
+  .app { width: min(100% - 32px, 738px); margin: auto; padding: 34px 0; }
+  header { border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 22px; }
+  h1 { margin: 0; font-size: clamp(34px, 8vw, 54px); line-height: .95; letter-spacing: -.07em; font-weight: 950; }
+  h1 span { color: var(--accent); }
+  header p { color: var(--muted); margin: 10px 0 0; font-size: 14px; }
+  .game { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; align-items: start; }
+  .play { min-width: 0; }
+  .well {
+    position: relative; margin: auto; width: min(100%, 330px); overflow: hidden;
+    background: #111219; border: 1px solid #3b3a4c; border-radius: 17px;
+    box-shadow: 0 20px 55px #07081080;
+  }
+  #board { display: block; width: 100%; aspect-ratio: 10 / 18; }
+  .overlay {
+    display: grid; place-content: center; justify-items: center; gap: 14px; padding: 18px;
+    text-align: center; position: absolute; inset: 0; background: #101116cf; backdrop-filter: blur(3px);
+  }
+  [hidden] { display: none !important; }
+  .overlay strong { font-size: clamp(22px, 6vw, 34px); line-height: 1.15; letter-spacing: -.04em; }
+  .overlay p { margin: 0; font-size: 13px; color: var(--muted); }
+  .primary { padding: 11px 22px; border: 0; border-radius: 9px; color: #171e0b; background: var(--accent); font-weight: 850; }
+  .primary:hover { background: #dbff9d; }
+  aside { display: grid; gap: 12px; }
+  .panel { border: 1px solid var(--border); background: var(--panel); border-radius: 14px; padding: 14px; min-width: 0; }
+  .panel h2, dt { margin: 0; font-size: 12px; font-weight: 650; color: var(--muted); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; margin: 0; }
+  .stats div:first-child { grid-column: 1 / -1; }
+  dd { margin: 4px 0 0; font-weight: 800; font-variant-numeric: tabular-nums; font-size: 19px; overflow-wrap: anywhere; }
+  .stats div:first-child dd { color: var(--accent); font-size: 32px; line-height: 1; }
+  #next { display: block; margin: 8px auto 0; width: min(100%, 104px); aspect-ratio: 1; background: #12131a; border-radius: 9px; }
+  .control { color: var(--text); background: #252733; border: 1px solid #393c4b; border-radius: 8px; min-height: 42px; }
+  .control:hover:not(:disabled) { background: #353847; }
+  .control:active:not(:disabled) { background: #494f5e; }
+  #pause { width: 100%; padding-inline: 4px; font-size: 13px; }
+  .keys { display: grid; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+  .keys div { display: flex; justify-content: space-between; gap: 4px; }
+  kbd { color: var(--text); font: inherit; font-weight: 700; white-space: nowrap; }
+  .touch { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(100%, 330px); margin: 10px auto 0; gap: 5px; }
+  .touch button { display: grid; place-content: center; font-size: 18px; line-height: 1; }
+  .touch span { font-size: 10px; margin-top: 4px; }
+  @media (max-width: 560px) {
+    .app { width: calc(100% - 20px); padding: 18px 0; }
+    header { margin-bottom: 12px; padding-bottom: 12px; }
+    .game { grid-template-columns: minmax(0, 1fr) clamp(86px, 25vw, 132px); gap: 8px; }
+    #board { max-height: 65svh; height: auto; }
+    .well, .touch { max-width: calc(65svh * 10 / 18); }
+    aside { gap: 7px; }
+    .panel { padding: 8px; }
+    .stats { grid-template-columns: 1fr; gap: 7px; }
+    dd { font-size: 15px; margin-top: 1px; }
+    .stats div:first-child dd { font-size: 23px; }
+    .keys-panel { display: none; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button { transition: background-color 120ms; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>BLOCK <span>DROP</span></h1>
+    <p>가로줄을 채워 블록을 지우세요.</p>
+  </header>
+  <div class="game">
+    <section class="play" aria-label="게임">
+      <div class="well">
+        <canvas id="board" width="400" height="720" aria-label="블록 게임판"></canvas>
+        <div id="overlay" class="overlay">
+          <strong id="overlay-title" role="status">게임 시작</strong>
+          <p id="overlay-note">화면 버튼이나 키보드로 조작하세요.</p>
+          <button id="play" class="primary" type="button">시작하기</button>
+        </div>
+      </div>
+      <div class="touch" aria-label="게임 조작">
+        <button class="control" data-action="left" type="button" aria-label="왼쪽 이동" disabled>←<span>왼쪽</span></button>
+        <button class="control" data-action="right" type="button" aria-label="오른쪽 이동" disabled>→<span>오른쪽</span></button>
+        <button class="control" data-action="rotate" type="button" aria-label="시계 방향 회전" disabled>↻<span>회전</span></button>
+        <button class="control" data-action="down" type="button" aria-label="한 칸 아래로" disabled>↓<span>내리기</span></button>
+        <button class="control" data-action="drop" type="button" aria-label="즉시 낙하" disabled>⇊<span>낙하</span></button>
+      </div>
+    </section>
+    <aside aria-label="게임 정보">
+      <div class="panel">
+        <dl class="stats">
+          <div><dt>점수</dt><dd id="score">0</dd></div>
+          <div><dt>최고 점수</dt><dd id="best">0</dd></div>
+          <div><dt>레벨</dt><dd id="level">1</dd></div>
+          <div><dt>지운 줄</dt><dd id="lines">0</dd></div>
+        </dl>
+      </div>
+      <section class="panel">
+        <h2>다음 블록</h2>
+        <canvas id="next" width="160" height="160" aria-label="다음 블록 미리보기"></canvas>
+      </section>
+      <button id="pause" class="control" type="button" disabled>일시정지</button>
+      <section class="panel keys-panel">
+        <h2>키보드</h2>
+        <div class="keys">
+          <div><span>이동</span><kbd>← →</kbd></div>
+          <div><span>회전</span><kbd>↑</kbd></div>
+          <div><span>내리기</span><kbd>↓</kbd></div>
+          <div><span>즉시 낙하</span><kbd>Space</kbd></div>
+          <div><span>일시정지 / 계속</span><kbd>P</kbd></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+<script>
+  'use strict';
+
+  const columns = 10;
+  const rows = 18;
+  const cell = 40;
+  const shapes = [
+    { color: '#64d5ee', cells: [[0, 0], [1, 0], [2, 0], [3, 0]] },
+    { color: '#ffca6a', cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
+    { color: '#ba9dff', cells: [[0, 1], [1, 0], [1, 1], [2, 1]] },
+    { color: '#ff8d77', cells: [[0, 0], [0, 1], [1, 1], [2, 1]] },
+    { color: '#88a5ff', cells: [[0, 1], [1, 1], [2, 1], [2, 0]] },
+    { color: '#ed87bd', cells: [[0, 0], [1, 0], [1, 1], [2, 1]] },
+    { color: '#bded76', cells: [[0, 0], [0, 1], [1, 1]] },
+    { color: '#76e1bd', cells: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]] }
+  ];
+  const byId = id => document.getElementById(id);
+  const board = byId('board').getContext('2d');
+  const preview = byId('next').getContext('2d');
+  const overlay = byId('overlay');
+  const playButton = byId('play');
+  const pauseButton = byId('pause');
+  const touchButtons = document.querySelectorAll('[data-action]');
+  const storageKey = 'block-drop-best';
+  let best = 0;
+  try {
+    best = Math.max(0, Number(localStorage.getItem(storageKey)) || 0);
+  } catch {
+    // The game still works when storage is unavailable.
+  }
+
+  const emptyRow = () => Array(columns).fill(null);
+  let grid = Array.from({ length: rows }, emptyRow);
+  let bag = [];
+  let current;
+  let upcoming;
+  let mode = 'ready';
+  let score = 0;
+  let lines = 0;
+  let level = 1;
+  let nextFall = 0;
+
+  function takeShape() {
+    if (!bag.length) {
+      bag = [...shapes];
+      for (let index = bag.length - 1; index > 0; index--) {
+        const other = Math.floor(Math.random() * (index + 1));
+        [bag[index], bag[other]] = [bag[other], bag[index]];
+      }
+    }
+    return bag.pop();
+  }
+
+  function dimensions(cells) {
+    return {
+      width: Math.max(...cells.map(([x]) => x)) + 1,
+      height: Math.max(...cells.map(([, y]) => y)) + 1
+    };
+  }
+
+  function fits(cells, x, y) {
+    return cells.every(([dx, dy]) => {
+      const col = x + dx;
+      const row = y + dy;
+      return col >= 0 && col < columns && row >= 0 && row < rows && !grid[row][col];
+    });
+  }
+
+  function spawn() {
+    const shape = upcoming;
+    upcoming = takeShape();
+    current = { ...shape, x: Math.floor((columns - dimensions(shape.cells).width) / 2), y: 0 };
+    if (!fits(current.cells, current.x, current.y)) {
+      current = null;
+      setMode('over');
+    }
+    drawPreview();
+  }
+
+  function updateStats() {
+    if (score > best) {
+      best = score;
+      try {
+        localStorage.setItem(storageKey, String(best));
+      } catch {
+        // The current session still retains the record.
+      }
+    }
+    for (const [id, value] of Object.entries({ score, best, lines, level })) {
+      byId(id).textContent = value.toLocaleString('ko-KR');
+    }
+  }
+
+  function lock() {
+    for (const [x, y] of current.cells) {
+      grid[current.y + y][current.x + x] = current.color;
+    }
+    const remaining = grid.filter(row => row.some(block => block === null));
+    const cleared = rows - remaining.length;
+    grid = [...Array.from({ length: cleared }, emptyRow), ...remaining];
+    score += cleared * cleared * 100 * level;
+    lines += cleared;
+    level = 1 + Math.floor(lines / 8);
+    updateStats();
+    spawn();
+    scheduleFall();
+  }
+
+  function move(dx, dy) {
+    if (!fits(current.cells, current.x + dx, current.y + dy)) return false;
+    current.x += dx;
+    current.y += dy;
+    return true;
+  }
+
+  function rotate() {
+    const { cells, x, y } = current;
+    const { height, width } = dimensions(cells);
+    if (cells.length === 4 && width === 2 && height === 2) return;
+    const rotated = cells.map(([col, row]) => [height - 1 - row, col]);
+    const offsets = [[0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1], [-1, -1], [1, -1]];
+    for (const [dx, dy] of offsets) {
+      if (fits(rotated, x + dx, y + dy)) {
+        Object.assign(current, { cells: rotated, x: x + dx, y: y + dy });
+        return;
+      }
+    }
+  }
+
+  function landingY() {
+    let y = current.y;
+    while (fits(current.cells, current.x, y + 1)) y++;
+    return y;
+  }
+
+  function act(action) {
+    if (mode !== 'playing') return;
+    switch (action) {
+      case 'left': move(-1, 0); break;
+      case 'right': move(1, 0); break;
+      case 'rotate': rotate(); break;
+      case 'down':
+        if (move(0, 1)) {
+          score++;
+          updateStats();
+          scheduleFall();
+        } else {
+          lock();
+        }
+        break;
+      case 'drop': {
+        const y = landingY();
+        score += 2 * (y - current.y);
+        current.y = y;
+        lock();
+        break;
+      }
+    }
+    drawBoard();
+  }
+
+  function tile(context, x, y, size, color, ghost = false) {
+    const gap = size * .075;
+    const side = size - gap * 2;
+    context.beginPath();
+    context.roundRect(x + gap, y + gap, side, side, size * .13);
+    if (ghost) {
+      context.strokeStyle = color;
+      context.lineWidth = 2;
+      context.globalAlpha = .45;
+      context.stroke();
+      context.globalAlpha = 1;
+      return;
+    }
+    context.fillStyle = color;
+    context.fill();
+    context.fillStyle = '#ffffff55';
+    context.fillRect(x + gap * 2, y + gap * 2, size - gap * 4, size * .06);
+    context.fillStyle = '#00000033';
+    context.fillRect(x + gap * 2, y + size - gap * 2, size - gap * 4, size * .055);
+  }
+
+  function drawBoard() {
+    board.fillStyle = '#111219';
+    board.fillRect(0, 0, board.canvas.width, board.canvas.height);
+    board.beginPath();
+    board.strokeStyle = '#242631';
+    board.lineWidth = 1;
+    for (let x = 1; x < columns; x++) {
+      board.moveTo(x * cell + .5, 0);
+      board.lineTo(x * cell + .5, rows * cell);
+    }
+    for (let y = 1; y < rows; y++) {
+      board.moveTo(0, y * cell + .5);
+      board.lineTo(columns * cell, y * cell + .5);
+    }
+    board.stroke();
+    grid.forEach((row, y) => row.forEach((color, x) => {
+      if (color) tile(board, x * cell, y * cell, cell, color);
+    }));
+    if (!current) return;
+    const landing = landingY();
+    for (const [x, y] of current.cells) {
+      tile(board, (current.x + x) * cell, (landing + y) * cell, cell, current.color, true);
+    }
+    for (const [x, y] of current.cells) {
+      tile(board, (current.x + x) * cell, (current.y + y) * cell, cell, current.color);
+    }
+  }
+
+  function drawPreview() {
+    preview.clearRect(0, 0, preview.canvas.width, preview.canvas.height);
+    if (!upcoming) return;
+    const size = 30;
+    const { width, height } = dimensions(upcoming.cells);
+    const left = (preview.canvas.width - width * size) / 2;
+    const top = (preview.canvas.height - height * size) / 2;
+    for (const [x, y] of upcoming.cells) {
+      tile(preview, left + x * size, top + y * size, size, upcoming.color);
+    }
+  }
+
+  function scheduleFall() {
+    nextFall = performance.now() + Math.max(105, 900 * .82 ** (level - 1));
+  }
+
+  function setMode(nextMode) {
+    mode = nextMode;
+    overlay.hidden = mode === 'playing';
+    pauseButton.disabled = mode === 'ready' || mode === 'over';
+    pauseButton.textContent = mode === 'paused' ? '계속하기' : '일시정지';
+    for (const button of touchButtons) button.disabled = mode !== 'playing';
+    if (mode === 'paused' || mode === 'over') {
+      byId('overlay-title').textContent = mode === 'paused' ? '일시정지' : '게임 종료';
+      byId('overlay-note').textContent = mode === 'paused' ? '준비되면 이어서 플레이하세요.' : score.toLocaleString('ko-KR') + '점';
+      playButton.textContent = mode === 'paused' ? '계속하기' : '다시 시작';
+      playButton.focus({ preventScroll: true });
+    }
+  }
+
+  function start() {
+    grid = Array.from({ length: rows }, emptyRow);
+    bag = [];
+    upcoming = takeShape();
+    score = 0;
+    lines = 0;
+    level = 1;
+    updateStats();
+    setMode('playing');
+    spawn();
+    scheduleFall();
+    drawBoard();
+  }
+
+  function togglePause() {
+    if (mode === 'playing') {
+      setMode('paused');
+    } else if (mode === 'paused') {
+      setMode('playing');
+      scheduleFall();
+    }
+  }
+
+  function tick(time) {
+    if (mode === 'playing' && time >= nextFall) {
+      if (!move(0, 1)) lock();
+      scheduleFall();
+      drawBoard();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  const keyboard = new Map([
+    ['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['ArrowUp', 'rotate'],
+    ['ArrowDown', 'down'], ['Space', 'drop']
+  ]);
+  document.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === 'KeyP' || event.code === 'Escape') {
+      if (!event.repeat) togglePause();
+      return;
+    }
+    const action = keyboard.get(event.code);
+    if (mode !== 'playing' || !action) return;
+    event.preventDefault();
+    if (event.repeat && (action === 'rotate' || action === 'drop')) return;
+    act(action);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && mode === 'playing') setMode('paused');
+  });
+  playButton.addEventListener('click', () => {
+    if (mode === 'paused') togglePause();
+    else start();
+  });
+  pauseButton.addEventListener('click', togglePause);
+  for (const button of touchButtons) {
+    button.addEventListener('click', () => act(button.dataset.action));
+  }
+  updateStats();
+  drawBoard();
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>
